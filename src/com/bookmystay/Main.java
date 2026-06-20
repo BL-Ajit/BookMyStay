@@ -3,19 +3,19 @@ package com.bookmystay;
 import com.bookmystay.models.Reservation;
 import com.bookmystay.services.InventoryService;
 import com.bookmystay.services.BookingQueueService;
+import com.bookmystay.services.BookingService;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
     private static final InventoryService inventoryService = new InventoryService();
     private static final BookingQueueService bookingQueueService = new BookingQueueService();
+    private static final BookingService bookingService = new BookingService();
+    private static final List<Reservation> processedReservations = new ArrayList<>();
     private static final Scanner scanner = new Scanner(System.in);
 
     public static void main(String[] args) {
-        // Initialize default count for demo
-        inventoryService.updateRoomCount("Single", 10);
-        inventoryService.updateRoomCount("Double", 5);
-        inventoryService.updateRoomCount("Suite", 2);
-
         System.out.println("=================================================");
         System.out.println("     Welcome to BookMyStay Hotel Booking App     ");
         System.out.println("=================================================");
@@ -47,6 +47,12 @@ public class Main {
                     viewBookingQueue();
                     break;
                 case "7":
+                    processNextRequest();
+                    break;
+                case "8":
+                    processAllRequests();
+                    break;
+                case "9":
                     System.out.println("Thank you for using BookMyStay! Goodbye.");
                     running = false;
                     break;
@@ -58,14 +64,16 @@ public class Main {
     }
 
     private static void printMenu() {
-        System.out.println("--- Hotel Inventory Management Menu ---");
+        System.out.println("--- Hotel Booking Management Menu ---");
         System.out.println("1. View Room Inventory & Prices");
         System.out.println("2. Update Room Count");
         System.out.println("3. Update Room Price");
         System.out.println("4. Search Available Rooms");
         System.out.println("5. Submit Booking Request (Queue)");
         System.out.println("6. View Pending Booking Queue");
-        System.out.println("7. Exit");
+        System.out.println("7. Process Next Booking Request");
+        System.out.println("8. Process All Pending Requests");
+        System.out.println("9. Exit");
     }
 
     private static void viewInventory() {
@@ -178,6 +186,44 @@ public class Main {
             System.out.printf("%d. [ID: %s] Guest: %-15s | Room Type: %-8s | Nights: %-2d | Status: %s%n", 
                 index++, reservation.getId(), reservation.getGuestName(), 
                 reservation.getRoomType(), reservation.getNights(), reservation.getStatus());
+        }
+    }
+
+    private static void processNextRequest() {
+        System.out.println("--- Process Next Pending Request ---");
+        if (bookingQueueService.isEmpty()) {
+            System.out.println("Queue is empty. No requests to process.");
+            return;
+        }
+        Reservation reservation = bookingService.processNextRequest(bookingQueueService, inventoryService);
+        if (reservation != null) {
+            processedReservations.add(reservation);
+            printProcessingResult(reservation);
+        }
+    }
+
+    private static void processAllRequests() {
+        System.out.println("--- Process All Pending Requests ---");
+        if (bookingQueueService.isEmpty()) {
+            System.out.println("Queue is empty. No requests to process.");
+            return;
+        }
+        while (!bookingQueueService.isEmpty()) {
+            Reservation reservation = bookingService.processNextRequest(bookingQueueService, inventoryService);
+            if (reservation != null) {
+                processedReservations.add(reservation);
+                printProcessingResult(reservation);
+            }
+        }
+    }
+
+    private static void printProcessingResult(Reservation res) {
+        if (res.getStatus() == Reservation.Status.CONFIRMED) {
+            System.out.printf("[CONFIRMED] Reservation ID: %s | Guest: %s | Room Type: %s | Allocated Room: %s | Base Cost: $%.2f%n",
+                res.getId(), res.getGuestName(), res.getRoomType(), res.getAssignedRoomId(), res.getBaseCost());
+        } else {
+            System.out.printf("[REJECTED] Reservation ID: %s | Guest: %s | Room Type: %s | Reason: No rooms available%n",
+                res.getId(), res.getGuestName(), res.getRoomType());
         }
     }
 }

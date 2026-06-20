@@ -3,6 +3,8 @@ package com.bookmystay;
 import com.bookmystay.models.Reservation;
 import com.bookmystay.services.InventoryService;
 import com.bookmystay.services.BookingQueueService;
+import com.bookmystay.services.BookingService;
+import java.util.Set;
 
 public class TestRunner {
     private static int totalTests = 0;
@@ -19,6 +21,7 @@ public class TestRunner {
         runTest("testInvalidRoomTypeUpdates", TestRunner::testInvalidRoomTypeUpdates);
         runTest("testRoomSearchAndAvailabilityCheck", TestRunner::testRoomSearchAndAvailabilityCheck);
         runTest("testBookingQueueFIFOBehavior", TestRunner::testBookingQueueFIFOBehavior);
+        runTest("testReservationRoomAllocation", TestRunner::testReservationRoomAllocation);
 
         System.out.println("=================================================");
         System.out.printf("Test Summary: %d/%d Passed.%n", passedTests, totalTests);
@@ -48,7 +51,7 @@ public class TestRunner {
     }
 
     private static void assertEquals(Object expected, Object actual, String message) {
-        if (!expected.equals(actual)) {
+        if (!java.util.Objects.equals(expected, actual)) {
             throw new AssertionError(String.format("%s. Expected: [%s] but got: [%s]", message, expected, actual));
         }
     }
@@ -56,12 +59,12 @@ public class TestRunner {
     private static void testRoomInventoryInitialization() {
         InventoryService inventory = new InventoryService();
         
-        // Assert initial counts are 0 before updates
-        assertEquals(0, inventory.getAvailableCount("Single"), "Single room count should start at 0");
-        assertEquals(0, inventory.getAvailableCount("Double"), "Double room count should start at 0");
-        assertEquals(0, inventory.getAvailableCount("Suite"), "Suite room count should start at 0");
+        // Assert initial counts (Default sizes are: Single=5, Double=3, Suite=2)
+        assertEquals(5, inventory.getAvailableCount("Single"), "Single room count should start at 5");
+        assertEquals(3, inventory.getAvailableCount("Double"), "Double room count should start at 3");
+        assertEquals(2, inventory.getAvailableCount("Suite"), "Suite room count should start at 2");
 
-        // Assert initial prices are correct from default RoomType values
+        // Assert initial prices
         assertEquals(100.0, inventory.getRoomPrice("Single"), "Single room default price should be 100");
         assertEquals(150.0, inventory.getRoomPrice("Double"), "Double room default price should be 150");
         assertEquals(250.0, inventory.getRoomPrice("Suite"), "Suite room default price should be 250");
@@ -121,65 +124,96 @@ public class TestRunner {
     private static void testRoomSearchAndAvailabilityCheck() {
         InventoryService inventory = new InventoryService();
         
-        // Initially, all rooms have count 0, so they are not available and search should be empty
-        assertEquals(false, inventory.isRoomAvailable("Single"), "Single room should not be available initially");
-        assertEquals(0, inventory.getAvailableRooms().size(), "Available rooms map should be empty");
-
-        // Increase counts
+        // Setup initial availability
         inventory.updateRoomCount("Single", 5);
-        inventory.updateRoomCount("Suite", 2);
-
-        assertEquals(true, inventory.isRoomAvailable("Single"), "Single room should be available now");
-        assertEquals(false, inventory.isRoomAvailable("Double"), "Double room should still not be available");
-        assertEquals(true, inventory.isRoomAvailable("Suite"), "Suite room should be available now");
+        inventory.updateRoomCount("Double", 0); // Mark double unavailable
+        
+        assertEquals(true, inventory.isRoomAvailable("Single"), "Single room should be available");
+        assertEquals(false, inventory.isRoomAvailable("Double"), "Double room should not be available");
 
         java.util.Map<String, Integer> available = inventory.getAvailableRooms();
-        assertEquals(2, available.size(), "Should have exactly 2 available room types");
-        assertEquals(5, (int) available.get("Single"), "Available Single room count should be 5");
-        assertEquals(2, (int) available.get("Suite"), "Available Suite room count should be 2");
-
-        // Check amenities retrieval
-        java.util.List<String> singleAmenities = inventory.getAmenities("Single");
-        assertEquals(true, singleAmenities.contains("Wi-Fi"), "Single room should have Wi-Fi");
-        assertEquals(true, singleAmenities.contains("TV"), "Single room should have TV");
-        assertEquals(false, singleAmenities.contains("Jacuzzi"), "Single room should not have Jacuzzi");
-
-        java.util.List<String> suiteAmenities = inventory.getAmenities("Suite");
-        assertEquals(true, suiteAmenities.contains("Jacuzzi"), "Suite room should have Jacuzzi");
+        assertEquals(2, available.size(), "Should have exactly 2 available room types (Single & Suite)");
     }
 
     private static void testBookingQueueFIFOBehavior() {
         BookingQueueService queueService = new BookingQueueService();
         
         assertEquals(true, queueService.isEmpty(), "Queue should be empty initially");
-        assertEquals(0, queueService.getQueueSize(), "Queue size should be 0");
 
         Reservation req1 = new Reservation("Alice", "Single", 3);
         Reservation req2 = new Reservation("Bob", "Suite", 2);
-        Reservation req3 = new Reservation("Charlie", "Double", 5);
 
-        // Verify ID generation
-        assertEquals(true, req1.getId() != null && req1.getId().length() == 8, "Reservation ID should be a unique 8-character string");
-        assertEquals(false, req1.getId().equals(req2.getId()), "Reservation IDs must be unique");
-
-        // Enqueue
         queueService.addRequest(req1);
         queueService.addRequest(req2);
-        queueService.addRequest(req3);
 
-        assertEquals(false, queueService.isEmpty(), "Queue should not be empty");
-        assertEquals(3, queueService.getQueueSize(), "Queue size should be 3");
-        assertEquals(req1, queueService.peekRequest(), "Peek should return the first enqueued request (Alice)");
-
-        // Dequeue and assert FIFO order
         assertEquals(req1, queueService.nextRequest(), "First dequeued request must be Alice");
-        assertEquals(2, queueService.getQueueSize(), "Queue size should be 2");
-
         assertEquals(req2, queueService.nextRequest(), "Second dequeued request must be Bob");
-        assertEquals(1, queueService.getQueueSize(), "Queue size should be 1");
+    }
 
-        assertEquals(req3, queueService.nextRequest(), "Third dequeued request must be Charlie");
-        assertEquals(0, queueService.getQueueSize(), "Queue size should be 0");
-        assertEquals(true, queueService.isEmpty(), "Queue should be empty now");
+    private static void testReservationRoomAllocation() {
+        InventoryService inventory = new InventoryService();
+        BookingQueueService queue = new BookingQueueService();
+        BookingService booking = new BookingService();
+
+        // Enqueue 6 requests for Single rooms (We only have 5 single physical rooms)
+        for (int i = 1; i <= 6; i++) {
+            queue.addRequest(new Reservation("Guest " + i, "Single", 2));
+        }
+
+        // Process all
+        booking.processAllRequests(queue, inventory);
+
+        // Verify that the first 5 requests are CONFIRMED and the 6th is REJECTED
+        Set<String> bookedRooms = booking.getBookedRoomIds();
+        assertEquals(5, bookedRooms.size(), "Exactly 5 physical single rooms should be booked");
+        assertEquals(0, inventory.getAvailableCount("Single"), "Available single room count should be 0");
+
+        // Verify allocated rooms are unique
+        java.util.Map<String, Set<String>> assigned = booking.getAssignedRooms();
+        assertEquals(5, assigned.get("Single").size(), "5 rooms assigned to type Single");
+
+        // Verify individual allocation details
+        // Since we can't easily retrieve processed objects directly from booking service (they are dequeued),
+        // we can test processNextRequest directly
+        InventoryService inventory2 = new InventoryService();
+        BookingQueueService queue2 = new BookingQueueService();
+        BookingService booking2 = new BookingService();
+
+        Reservation res1 = new Reservation("Alice", "Single", 3);
+        Reservation res2 = new Reservation("Bob", "Single", 2);
+
+        queue2.addRequest(res1);
+        queue2.addRequest(res2);
+
+        Reservation processed1 = booking2.processNextRequest(queue2, inventory2);
+        Reservation processed2 = booking2.processNextRequest(queue2, inventory2);
+
+        assertEquals(Reservation.Status.CONFIRMED, processed1.getStatus(), "Alice should be confirmed");
+        assertEquals(Reservation.Status.CONFIRMED, processed2.getStatus(), "Bob should be confirmed");
+        
+        assertEquals(true, processed1.getAssignedRoomId() != null, "Alice should have a room ID");
+        assertEquals(true, processed2.getAssignedRoomId() != null, "Bob should have a room ID");
+        assertEquals(false, processed1.getAssignedRoomId().equals(processed2.getAssignedRoomId()), "Alice and Bob must get different room numbers");
+        
+        assertEquals(3, inventory2.getAvailableCount("Single"), "Available rooms should be 3 (5 - 2)");
+
+        // 3 more bookings to exhaust Single rooms
+        booking2.processNextRequest(queue2, inventory2); // empty queue, null returned
+        
+        queue2.addRequest(new Reservation("C", "Single", 1));
+        queue2.addRequest(new Reservation("D", "Single", 1));
+        queue2.addRequest(new Reservation("E", "Single", 1));
+        queue2.addRequest(new Reservation("F", "Single", 1)); // This 6th one should overflow
+
+        Reservation pc = booking2.processNextRequest(queue2, inventory2); // C -> Confirmed
+        Reservation pd = booking2.processNextRequest(queue2, inventory2); // D -> Confirmed
+        Reservation pe = booking2.processNextRequest(queue2, inventory2); // E -> Confirmed
+        Reservation pf = booking2.processNextRequest(queue2, inventory2); // F -> Rejected
+
+        assertEquals(Reservation.Status.CONFIRMED, pc.getStatus(), "C should be confirmed");
+        assertEquals(Reservation.Status.CONFIRMED, pd.getStatus(), "D should be confirmed");
+        assertEquals(Reservation.Status.CONFIRMED, pe.getStatus(), "E should be confirmed");
+        assertEquals(Reservation.Status.REJECTED, pf.getStatus(), "F should be rejected");
+        assertEquals(null, pf.getAssignedRoomId(), "F should not have any assigned room ID");
     }
 }

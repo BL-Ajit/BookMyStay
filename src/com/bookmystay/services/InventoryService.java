@@ -2,9 +2,11 @@ package com.bookmystay.services;
 
 import com.bookmystay.models.RoomType;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 
 public class InventoryService {
     // Room type (e.g., "Single") -> Available Count
@@ -13,11 +15,41 @@ public class InventoryService {
     // Room type (e.g., "Single") -> Price per night
     private final Map<String, Double> roomPrices = new HashMap<>();
 
+    // Room type (e.g., "Single") -> Set of physical Room IDs (e.g., "101", "102")
+    private final Map<String, Set<String>> roomTypeToRooms = new HashMap<>();
+
     public InventoryService() {
+        // Setup default physical rooms
+        initializePhysicalRooms();
+
         // Initialize default inventory and pricing from RoomType enum
         for (RoomType type : RoomType.values()) {
-            initializeRoom(type.getDisplayName(), 0, type.getDefaultPrice());
+            String typeName = type.getDisplayName();
+            // Set count to match number of physical rooms initialized
+            int count = roomTypeToRooms.getOrDefault(typeName, Collections.emptySet()).size();
+            initializeRoom(typeName, count, type.getDefaultPrice());
         }
+    }
+
+    private void initializePhysicalRooms() {
+        Set<String> singleRooms = new HashSet<>();
+        singleRooms.add("101");
+        singleRooms.add("102");
+        singleRooms.add("103");
+        singleRooms.add("104");
+        singleRooms.add("105");
+        roomTypeToRooms.put("Single", singleRooms);
+
+        Set<String> doubleRooms = new HashSet<>();
+        doubleRooms.add("201");
+        doubleRooms.add("202");
+        doubleRooms.add("203");
+        roomTypeToRooms.put("Double", doubleRooms);
+
+        Set<String> suiteRooms = new HashSet<>();
+        suiteRooms.add("301");
+        suiteRooms.add("302");
+        roomTypeToRooms.put("Suite", suiteRooms);
     }
 
     public void initializeRoom(String typeName, int count, double price) {
@@ -33,6 +65,25 @@ public class InventoryService {
             throw new IllegalArgumentException("Room count cannot be negative");
         }
         roomInventory.put(typeName, count);
+    }
+
+    public void decrementRoomCount(String typeName) {
+        int count = getAvailableCount(typeName);
+        if (count <= 0) {
+            throw new IllegalStateException("No rooms available to decrement");
+        }
+        roomInventory.put(typeName, count - 1);
+    }
+
+    public void incrementRoomCount(String typeName) {
+        int count = getAvailableCount(typeName);
+        // Cap count to maximum physical rooms
+        int maxRooms = getPhysicalRoomIds(typeName).size();
+        if (count >= maxRooms) {
+             // In a real scenario, count shouldn't exceed maximum unless physical rooms are added
+             return;
+        }
+        roomInventory.put(typeName, count + 1);
     }
 
     public void updateRoomPrice(String typeName, double price) {
@@ -63,6 +114,10 @@ public class InventoryService {
 
     public Map<String, Double> getPrices() {
         return new HashMap<>(roomPrices);
+    }
+
+    public Set<String> getPhysicalRoomIds(String typeName) {
+        return roomTypeToRooms.getOrDefault(typeName, Collections.emptySet());
     }
 
     // --- Use Case 2 Extensions ---
@@ -98,4 +153,3 @@ public class InventoryService {
         return getAvailableCount(typeName) > 0;
     }
 }
-

@@ -96,7 +96,7 @@ public class BookingService {
     }
 
     // Helper to release booking for cancellation (Use Case 6 preparation)
-    protected synchronized void releaseRoom(String roomId, String roomType, InventoryService inventoryService) {
+    public synchronized void releaseRoom(String roomId, String roomType, InventoryService inventoryService) {
         if (bookedRoomIds.remove(roomId)) {
             assignedRooms.get(roomType).remove(roomId);
             inventoryService.incrementRoomCount(roomType);

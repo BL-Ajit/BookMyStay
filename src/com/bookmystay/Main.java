@@ -4,6 +4,7 @@ import com.bookmystay.models.Reservation;
 import com.bookmystay.services.InventoryService;
 import com.bookmystay.services.BookingQueueService;
 import com.bookmystay.services.BookingService;
+import com.bookmystay.services.BillingService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -12,6 +13,7 @@ public class Main {
     private static final InventoryService inventoryService = new InventoryService();
     private static final BookingQueueService bookingQueueService = new BookingQueueService();
     private static final BookingService bookingService = new BookingService();
+    private static final BillingService billingService = new BillingService();
     private static final List<Reservation> processedReservations = new ArrayList<>();
     private static final Scanner scanner = new Scanner(System.in);
 
@@ -53,6 +55,9 @@ public class Main {
                     processAllRequests();
                     break;
                 case "9":
+                    viewBookingHistoryAndInvoices();
+                    break;
+                case "10":
                     System.out.println("Thank you for using BookMyStay! Goodbye.");
                     running = false;
                     break;
@@ -73,7 +78,8 @@ public class Main {
         System.out.println("6. View Pending Booking Queue");
         System.out.println("7. Process Next Booking Request");
         System.out.println("8. Process All Pending Requests");
-        System.out.println("9. Exit");
+        System.out.println("9. View Booking History & Invoices");
+        System.out.println("10. Exit");
     }
 
     private static void viewInventory() {
@@ -224,6 +230,20 @@ public class Main {
         } else {
             System.out.printf("[REJECTED] Reservation ID: %s | Guest: %s | Room Type: %s | Reason: No rooms available%n",
                 res.getId(), res.getGuestName(), res.getRoomType());
+        }
+    }
+
+    private static void viewBookingHistoryAndInvoices() {
+        System.out.println("--- Booking History & Invoices ---");
+        if (processedReservations.isEmpty()) {
+            System.out.println("No processed reservations yet.");
+            return;
+        }
+        for (Reservation res : processedReservations) {
+            System.out.println(res);
+            if (res.getStatus() == Reservation.Status.CONFIRMED) {
+                System.out.println(billingService.generateInvoice(res, inventoryService));
+            }
         }
     }
 }

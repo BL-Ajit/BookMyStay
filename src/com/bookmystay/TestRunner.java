@@ -4,6 +4,7 @@ import com.bookmystay.models.Reservation;
 import com.bookmystay.services.InventoryService;
 import com.bookmystay.services.BookingQueueService;
 import com.bookmystay.services.BookingService;
+import com.bookmystay.services.BillingService;
 import java.util.Set;
 
 public class TestRunner {
@@ -22,6 +23,8 @@ public class TestRunner {
         runTest("testRoomSearchAndAvailabilityCheck", TestRunner::testRoomSearchAndAvailabilityCheck);
         runTest("testBookingQueueFIFOBehavior", TestRunner::testBookingQueueFIFOBehavior);
         runTest("testReservationRoomAllocation", TestRunner::testReservationRoomAllocation);
+        runTest("testBillingCalculation", TestRunner::testBillingCalculation);
+        runTest("testInvoiceGeneration", TestRunner::testInvoiceGeneration);
 
         System.out.println("=================================================");
         System.out.printf("Test Summary: %d/%d Passed.%n", passedTests, totalTests);
@@ -215,5 +218,70 @@ public class TestRunner {
         assertEquals(Reservation.Status.CONFIRMED, pe.getStatus(), "E should be confirmed");
         assertEquals(Reservation.Status.REJECTED, pf.getStatus(), "F should be rejected");
         assertEquals(null, pf.getAssignedRoomId(), "F should not have any assigned room ID");
+    }
+
+    private static void assertTrue(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    private static void testBillingCalculation() {
+        BillingService billing = new BillingService(); // default 12% tax
+        InventoryService inventory = new InventoryService();
+        BookingQueueService queue = new BookingQueueService();
+        BookingService bookingService = new BookingService();
+
+        // --- No discount case (3 nights, Single @ $100/night) ---
+        Reservation res1 = new Reservation("Alice", "Single", 3);
+        queue.addRequest(res1);
+        bookingService.processNextRequest(queue, inventory);
+        assertEquals(Reservation.Status.CONFIRMED, res1.getStatus(), "res1 should be confirmed");
+        assertEquals(300.0, res1.getBaseCost(), "Base cost should be 300");
+        // No discount: subtotal = 300, tax = 300 * 0.12 = 36, total = 336
+        double total1 = billing.calculateTotal(res1);
+        assertEquals(336.0, total1, "Grand total for 3-night stay should be 336.0");
+
+        // --- 10% discount case (5 nights, Single @ $100/night) ---
+        Reservation res2 = new Reservation("Bob", "Single", 5);
+        queue.addRequest(res2);
+        bookingService.processNextRequest(queue, inventory);
+        assertEquals(Reservation.Status.CONFIRMED, res2.getStatus(), "res2 should be confirmed");
+        assertEquals(500.0, res2.getBaseCost(), "Base cost should be 500");
+        // 10% discount: discount = 50, subtotal = 450, tax = 450 * 0.12 = 54, total = 504
+        double total2 = billing.calculateTotal(res2);
+        assertEquals(504.0, total2, "Grand total for 5-night stay should be 504.0");
+
+        // --- 20% discount case (10 nights, Single @ $100/night) ---
+        Reservation res3 = new Reservation("Charlie", "Single", 10);
+        queue.addRequest(res3);
+        bookingService.processNextRequest(queue, inventory);
+        assertEquals(Reservation.Status.CONFIRMED, res3.getStatus(), "res3 should be confirmed");
+        assertEquals(1000.0, res3.getBaseCost(), "Base cost should be 1000");
+        // 20% discount: discount = 200, subtotal = 800, tax = 800 * 0.12 = 96, total = 896
+        double total3 = billing.calculateTotal(res3);
+        assertEquals(896.0, total3, "Grand total for 10-night stay should be 896.0");
+    }
+
+    private static void testInvoiceGeneration() {
+        BillingService billing = new BillingService();
+        InventoryService inventory = new InventoryService();
+        BookingQueueService queue = new BookingQueueService();
+        BookingService bookingService = new BookingService();
+
+        Reservation res = new Reservation("Diana", "Double", 7);
+        queue.addRequest(res);
+        bookingService.processNextRequest(queue, inventory);
+        assertEquals(Reservation.Status.CONFIRMED, res.getStatus(), "Reservation should be confirmed");
+
+        String invoice = billing.generateInvoice(res, inventory);
+        assertTrue(invoice != null, "Invoice should not be null");
+        assertTrue(!invoice.isEmpty(), "Invoice should not be empty");
+        assertTrue(invoice.contains("Diana"), "Invoice should contain guest name");
+        assertTrue(invoice.contains("Double"), "Invoice should contain room type");
+        assertTrue(invoice.contains("GRAND TOTAL"), "Invoice should contain GRAND TOTAL line");
+        // Base cost = 7 * 150 = 1050, 10% discount = 105, subtotal = 945, tax = 113.40, total = 1058.40
+        assertTrue(invoice.contains("$1050.00"), "Invoice should contain base cost $1050.00");
+        assertTrue(invoice.contains("$1058.40"), "Invoice should contain grand total $1058.40");
     }
 }

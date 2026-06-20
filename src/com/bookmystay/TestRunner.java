@@ -15,6 +15,7 @@ public class TestRunner {
         runTest("testUpdateRoomCount", TestRunner::testUpdateRoomCount);
         runTest("testUpdateRoomPrice", TestRunner::testUpdateRoomPrice);
         runTest("testInvalidRoomTypeUpdates", TestRunner::testInvalidRoomTypeUpdates);
+        runTest("testRoomSearchAndAvailabilityCheck", TestRunner::testRoomSearchAndAvailabilityCheck);
 
         System.out.println("=================================================");
         System.out.printf("Test Summary: %d/%d Passed.%n", passedTests, totalTests);
@@ -112,5 +113,35 @@ public class TestRunner {
         } catch (IllegalArgumentException e) {
             // Expected
         }
+    }
+
+    private static void testRoomSearchAndAvailabilityCheck() {
+        InventoryService inventory = new InventoryService();
+        
+        // Initially, all rooms have count 0, so they are not available and search should be empty
+        assertEquals(false, inventory.isRoomAvailable("Single"), "Single room should not be available initially");
+        assertEquals(0, inventory.getAvailableRooms().size(), "Available rooms map should be empty");
+
+        // Increase counts
+        inventory.updateRoomCount("Single", 5);
+        inventory.updateRoomCount("Suite", 2);
+
+        assertEquals(true, inventory.isRoomAvailable("Single"), "Single room should be available now");
+        assertEquals(false, inventory.isRoomAvailable("Double"), "Double room should still not be available");
+        assertEquals(true, inventory.isRoomAvailable("Suite"), "Suite room should be available now");
+
+        java.util.Map<String, Integer> available = inventory.getAvailableRooms();
+        assertEquals(2, available.size(), "Should have exactly 2 available room types");
+        assertEquals(5, (int) available.get("Single"), "Available Single room count should be 5");
+        assertEquals(2, (int) available.get("Suite"), "Available Suite room count should be 2");
+
+        // Check amenities retrieval
+        java.util.List<String> singleAmenities = inventory.getAmenities("Single");
+        assertEquals(true, singleAmenities.contains("Wi-Fi"), "Single room should have Wi-Fi");
+        assertEquals(true, singleAmenities.contains("TV"), "Single room should have TV");
+        assertEquals(false, singleAmenities.contains("Jacuzzi"), "Single room should not have Jacuzzi");
+
+        java.util.List<String> suiteAmenities = inventory.getAmenities("Suite");
+        assertEquals(true, suiteAmenities.contains("Jacuzzi"), "Suite room should have Jacuzzi");
     }
 }

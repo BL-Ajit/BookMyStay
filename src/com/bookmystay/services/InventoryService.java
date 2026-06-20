@@ -2,6 +2,8 @@ package com.bookmystay.services;
 
 import com.bookmystay.models.RoomType;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Collections;
 import java.util.Map;
 
 public class InventoryService {
@@ -62,4 +64,38 @@ public class InventoryService {
     public Map<String, Double> getPrices() {
         return new HashMap<>(roomPrices);
     }
+
+    // --- Use Case 2 Extensions ---
+
+    /**
+     * Get list of room amenities.
+     */
+    public List<String> getAmenities(String typeName) {
+        try {
+            return RoomType.fromString(typeName).getAmenities();
+        } catch (IllegalArgumentException e) {
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Get map of available room types (count > 0).
+     */
+    public Map<String, Integer> getAvailableRooms() {
+        Map<String, Integer> available = new HashMap<>();
+        for (Map.Entry<String, Integer> entry : roomInventory.entrySet()) {
+            if (entry.getValue() > 0) {
+                available.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return available;
+    }
+
+    /**
+     * Check if a room type is available.
+     */
+    public boolean isRoomAvailable(String typeName) {
+        return getAvailableCount(typeName) > 0;
+    }
 }
+

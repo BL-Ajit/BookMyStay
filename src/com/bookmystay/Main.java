@@ -35,6 +35,9 @@ public class Main {
                     updateRoomPrice();
                     break;
                 case "4":
+                    searchAvailableRooms();
+                    break;
+                case "5":
                     System.out.println("Thank you for using BookMyStay! Goodbye.");
                     running = false;
                     break;
@@ -50,7 +53,8 @@ public class Main {
         System.out.println("1. View Room Inventory & Prices");
         System.out.println("2. Update Room Count");
         System.out.println("3. Update Room Price");
-        System.out.println("4. Exit");
+        System.out.println("4. Search Available Rooms");
+        System.out.println("5. Exit");
     }
 
     private static void viewInventory() {
@@ -61,6 +65,23 @@ public class Main {
             double price = inventoryService.getRoomPrice(type);
             int count = inventoryService.getAvailableCount(type);
             System.out.printf("%-15s | $%-14.2f | %-10d%n", type, price, count);
+        }
+    }
+
+    private static void searchAvailableRooms() {
+        System.out.println("--- Available Rooms Search ---");
+        java.util.Map<String, Integer> available = inventoryService.getAvailableRooms();
+        if (available.isEmpty()) {
+            System.out.println("No rooms are currently available.");
+            return;
+        }
+        System.out.printf("%-15s | %-15s | %-10s | %-30s%n", "Room Type", "Price Per Night", "Available", "Amenities");
+        System.out.println("-----------------------------------------------------------------------------------------");
+        for (String type : available.keySet()) {
+            double price = inventoryService.getRoomPrice(type);
+            int count = available.get(type);
+            java.util.List<String> amenities = inventoryService.getAmenities(type);
+            System.out.printf("%-15s | $%-14.2f | %-10d | %-30s%n", type, price, count, String.join(", ", amenities));
         }
     }
 

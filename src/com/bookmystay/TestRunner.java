@@ -1,6 +1,8 @@
 package com.bookmystay;
 
+import com.bookmystay.models.Reservation;
 import com.bookmystay.services.InventoryService;
+import com.bookmystay.services.BookingQueueService;
 
 public class TestRunner {
     private static int totalTests = 0;
@@ -16,6 +18,7 @@ public class TestRunner {
         runTest("testUpdateRoomPrice", TestRunner::testUpdateRoomPrice);
         runTest("testInvalidRoomTypeUpdates", TestRunner::testInvalidRoomTypeUpdates);
         runTest("testRoomSearchAndAvailabilityCheck", TestRunner::testRoomSearchAndAvailabilityCheck);
+        runTest("testBookingQueueFIFOBehavior", TestRunner::testBookingQueueFIFOBehavior);
 
         System.out.println("=================================================");
         System.out.printf("Test Summary: %d/%d Passed.%n", passedTests, totalTests);
@@ -143,5 +146,40 @@ public class TestRunner {
 
         java.util.List<String> suiteAmenities = inventory.getAmenities("Suite");
         assertEquals(true, suiteAmenities.contains("Jacuzzi"), "Suite room should have Jacuzzi");
+    }
+
+    private static void testBookingQueueFIFOBehavior() {
+        BookingQueueService queueService = new BookingQueueService();
+        
+        assertEquals(true, queueService.isEmpty(), "Queue should be empty initially");
+        assertEquals(0, queueService.getQueueSize(), "Queue size should be 0");
+
+        Reservation req1 = new Reservation("Alice", "Single", 3);
+        Reservation req2 = new Reservation("Bob", "Suite", 2);
+        Reservation req3 = new Reservation("Charlie", "Double", 5);
+
+        // Verify ID generation
+        assertEquals(true, req1.getId() != null && req1.getId().length() == 8, "Reservation ID should be a unique 8-character string");
+        assertEquals(false, req1.getId().equals(req2.getId()), "Reservation IDs must be unique");
+
+        // Enqueue
+        queueService.addRequest(req1);
+        queueService.addRequest(req2);
+        queueService.addRequest(req3);
+
+        assertEquals(false, queueService.isEmpty(), "Queue should not be empty");
+        assertEquals(3, queueService.getQueueSize(), "Queue size should be 3");
+        assertEquals(req1, queueService.peekRequest(), "Peek should return the first enqueued request (Alice)");
+
+        // Dequeue and assert FIFO order
+        assertEquals(req1, queueService.nextRequest(), "First dequeued request must be Alice");
+        assertEquals(2, queueService.getQueueSize(), "Queue size should be 2");
+
+        assertEquals(req2, queueService.nextRequest(), "Second dequeued request must be Bob");
+        assertEquals(1, queueService.getQueueSize(), "Queue size should be 1");
+
+        assertEquals(req3, queueService.nextRequest(), "Third dequeued request must be Charlie");
+        assertEquals(0, queueService.getQueueSize(), "Queue size should be 0");
+        assertEquals(true, queueService.isEmpty(), "Queue should be empty now");
     }
 }
